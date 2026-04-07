@@ -1,0 +1,14 @@
+[project]
+name = "tigerfs-experiments"
+version = "0.1.0"
+description = "Document summarizer using TigerFS, LiteParse, and Claude Agent SDK"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "claude-agent-sdk>=0.1.51",
+    "fastapi>=0.135.2",
+    "jinja2>=3.1.6",
+    "liteparse>=1.2.0",
+    "python-multipart>=0.0.22",
+    "uvicorn>=0.42.0",
+]

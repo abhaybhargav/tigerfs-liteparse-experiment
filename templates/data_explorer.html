@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Data Explorer — TigerFS{% endblock %}
+{% block content %}
+<div class="flex flex-col h-[calc(100vh-8rem)]">
+
+  <!-- Header -->
+  <div class="flex items-center justify-between pb-4 border-b border-gray-200 shrink-0">
+    <div class="flex items-center gap-3">
+      <a href="/" class="text-sm text-gray-500 hover:text-indigo-600">&larr; Back</a>
+      <h1 class="text-lg font-bold">Data Explorer</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="flex gap-1.5">
+        {% for table, count in tables.items() %}
+        <span class="text-[11px] font-mono bg-gray-100 text-gray-600 px-2 py-0.5 rounded">
+          {{ table }}<span class="text-gray-400 ml-1">({{ count }})</span>
+        </span>
+        {% endfor %}
+      </div>
+      <span id="status-badge"
+        class="text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500">Idle</span>
+    </div>
+  </div>
+
+  <!-- Messages -->
+  <div id="messages" class="flex-1 overflow-y-auto py-4 space-y-4 min-h-0">
+    <div class="text-center space-y-2 py-8">
+      <p class="text-sm text-gray-400">Ask questions about your data. The agent queries TigerFS in real time.</p>
+      <div class="flex flex-wrap justify-center gap-2 mt-3">
+        <button onclick="askSuggestion(this)" class="suggestion text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-full hover:border-indigo-300 hover:text-indigo-600 transition">
+          How many users are in each department?
+        </button>
+        <button onclick="askSuggestion(this)" class="suggestion text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-full hover:border-indigo-300 hover:text-indigo-600 transition">
+          Show me the top 5 orders by total
+        </button>
+        <button onclick="askSuggestion(this)" class="suggestion text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-full hover:border-indigo-300 hover:text-indigo-600 transition">
+          Which payment methods are most popular?
+        </button>
+        <button onclick="askSuggestion(this)" class="suggestion text-xs bg-white border border-gray-200 text-gray-600 px-3 py-1.5 rounded-full hover:border-indigo-300 hover:text-indigo-600 transition">
+          What products are in the Electronics category?
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Agent activity -->
+  <div id="agent-activity" class="hidden shrink-0 border-t border-gray-100 pt-2 pb-2">
+    <div class="flex items-center gap-2 mb-1">
+      <svg class="animate-spin h-4 w-4 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+      </svg>
+      <span class="text-xs font-medium text-indigo-600">Querying data...</span>
+    </div>
+    <div id="step-log" class="max-h-28 overflow-y-auto font-mono text-[11px] text-gray-500 space-y-0.5"></div>
+  </div>
+
+  <!-- Input -->
+  <div class="shrink-0 pt-3 border-t border-gray-200">
+    <form id="chat-form" class="flex gap-2">
+      <input id="chat-input" type="text" placeholder="Ask about users, orders, products, payments..."
+        class="flex-1 rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-transparent"
+        autocomplete="off" />
+      <button type="submit" id="send-btn"
+        class="bg-indigo-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed">
+        Ask
+      </button>
+    </form>
+  </div>
+</div>
+
+<script>
+const sessionId = "{{ session_id }}";
+const messagesEl = document.getElementById("messages");
+const chatInput = document.getElementById("chat-input");
+const sendBtn = document.getElementById("send-btn");
+const chatForm = document.getElementById("chat-form");
+const statusBadge = document.getElementById("status-badge");
+const agentActivity = document.getElementById("agent-activity");
+const stepLog = document.getElementById("step-log");
+
+let knownCount = 0;
+let polling = false;
+let suggestionsCleared = false;
+
+const kindColors = {
+  "Text": "text-gray-600",
+  "ToolUse": "text-indigo-600",
+  "ToolResult": "text-emerald-600",
+  "ToolResult ERROR": "text-red-600",
+  "Thinking": "text-amber-600",
+};
+
+function escapeHtml(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function renderMarkdown(raw) {
+  try { return marked.parse(raw); } catch (_) { return escapeHtml(raw); }
+}
+
+function clearSuggestions() {
+  if (suggestionsCleared) return;
+  suggestionsCleared = true;
+  const center = messagesEl.querySelector(".text-center");
+  if (center) center.remove();
+}
+
+function renderMessages(msgs) {
+  if (msgs.length === 0) return;
+  if (msgs.length !== knownCount) {
+    clearSuggestions();
+    messagesEl.innerHTML = msgs.map(m => {
+      if (m.role === "user") {
+        return `<div class="flex justify-end"><div class="max-w-[75%] bg-indigo-600 text-white rounded-2xl rounded-br-md px-4 py-2.5 text-sm">${escapeHtml(m.text)}</div></div>`;
+      } else {
+        return `<div class="flex justify-start"><div class="max-w-[85%] bg-white border border-gray-200 rounded-2xl rounded-bl-md px-4 py-2.5 text-sm text-gray-800 prose">${renderMarkdown(m.text)}</div></div>`;
+      }
+    }).join("");
+    knownCount = msgs.length;
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+
+function renderSteps(steps) {
+  if (steps.length === 0) { stepLog.innerHTML = ""; return; }
+  stepLog.innerHTML = steps.map(s => {
+    const color = kindColors[s.kind] || "text-gray-400";
+    const detail = s.detail.length > 140 ? s.detail.slice(0, 140) + "..." : s.detail;
+    return `<p><span class="font-semibold ${color}">[${escapeHtml(s.kind)}]</span> ${escapeHtml(detail)}</p>`;
+  }).join("");
+  stepLog.scrollTop = stepLog.scrollHeight;
+}
+
+function setStatus(status) {
+  if (status === "running") {
+    statusBadge.textContent = "Querying...";
+    statusBadge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-600 animate-pulse";
+    sendBtn.disabled = true;
+    chatInput.disabled = true;
+    agentActivity.classList.remove("hidden");
+  } else {
+    statusBadge.textContent = "Idle";
+    statusBadge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-500";
+    sendBtn.disabled = false;
+    chatInput.disabled = false;
+    chatInput.focus();
+    agentActivity.classList.add("hidden");
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch(`/data-explorer/${sessionId}/messages`);
+    if (!res.ok) return;
+    const data = await res.json();
+    renderMessages(data.messages);
+    renderSteps(data.steps);
+    if (data.agent_status === "running") {
+      setStatus("running");
+      setTimeout(poll, 1200);
+      return;
+    }
+    setStatus("idle");
+    polling = false;
+  } catch (e) {
+    console.error("Poll error:", e);
+    setTimeout(poll, 2000);
+  }
+}
+
+function startPolling() {
+  if (!polling) { polling = true; setTimeout(poll, 600); }
+}
+
+async function sendMessage(msg) {
+  if (!msg) return;
+  chatInput.value = "";
+  clearSuggestions();
+
+  const bubble = document.createElement("div");
+  bubble.className = "flex justify-end";
+  bubble.innerHTML = `<div class="max-w-[75%] bg-indigo-600 text-white rounded-2xl rounded-br-md px-4 py-2.5 text-sm">${escapeHtml(msg)}</div>`;
+  messagesEl.appendChild(bubble);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  knownCount++;
+  setStatus("running");
+
+  try {
+    const res = await fetch(`/data-explorer/${sessionId}/send`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message: msg}),
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err.error || "Failed to send");
+      setStatus("idle");
+      return;
+    }
+    startPolling();
+  } catch (e) {
+    alert("Network error");
+    setStatus("idle");
+  }
+}
+
+function askSuggestion(btn) {
+  sendMessage(btn.textContent.trim());
+}
+
+chatForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendMessage(chatInput.value.trim());
+});
+
+fetch(`/data-explorer/${sessionId}/messages`)
+  .then(r => r.json())
+  .then(data => {
+    renderMessages(data.messages);
+    if (data.agent_status === "running") startPolling();
+  });
+</script>
+{% endblock %}

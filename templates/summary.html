@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Summary — {{ doc_name }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex items-center gap-3">
+    <a href="/" class="text-sm text-gray-500 hover:text-indigo-600">&larr; Back</a>
+    <h1 class="text-xl font-bold">Summary: {{ doc_name }}</h1>
+  </div>
+
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <div id="summary-content" class="prose max-w-none text-gray-800"></div>
+  </div>
+
+  <div class="flex gap-3">
+    <a href="/chat/{{ doc_name }}"
+      class="text-sm text-emerald-600 hover:underline font-medium">Chat with document</a>
+    <a href="/view/{{ doc_name }}"
+      class="text-sm text-indigo-600 hover:underline">View full document</a>
+    <a href="/"
+      class="text-sm text-gray-500 hover:underline">Upload another</a>
+  </div>
+</div>
+<script id="raw-summary" type="application/json">{{ summary | tojson }}</script>
+<script>
+  const raw = JSON.parse(document.getElementById("raw-summary").textContent);
+  document.getElementById("summary-content").innerHTML = marked.parse(raw);
+</script>
+{% endblock %}

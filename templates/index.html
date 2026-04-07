@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}DocSum — Upload & Summarize{% endblock %}
+{% block content %}
+<!-- Data Explorer Banner -->
+<a href="/data-explorer"
+   class="block mb-8 bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl shadow-sm p-6 text-white hover:shadow-md transition group">
+  <div class="flex items-center justify-between">
+    <div>
+      <h2 class="text-lg font-bold">Data Explorer</h2>
+      <p class="text-sm text-indigo-100 mt-1">
+        Ask natural-language questions about users, orders, products &amp; payments.
+        The agent queries TigerFS in real time.
+      </p>
+    </div>
+    <svg class="w-8 h-8 text-indigo-200 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+    </svg>
+  </div>
+</a>
+
+<div class="grid md:grid-cols-2 gap-8">
+
+  <!-- Upload Card -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <h2 class="text-lg font-semibold mb-4">Upload a Document</h2>
+    <p class="text-sm text-gray-600 mb-6">
+      Upload a PDF, DOCX, or other supported file. It will be parsed with LiteParse
+      and stored in TigerFS.
+    </p>
+    <form action="/upload" method="post" enctype="multipart/form-data" class="space-y-4">
+      <label class="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-indigo-400 hover:bg-indigo-50 transition">
+        <svg class="w-10 h-10 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+            d="M12 16V4m0 0l-4 4m4-4l4 4M4 20h16" />
+        </svg>
+        <span class="text-sm text-gray-500" id="file-label">Click to select a file</span>
+        <input type="file" name="file" accept=".pdf,.docx,.doc,.pptx,.xlsx,.odt,.txt,.rtf"
+               class="hidden" onchange="document.getElementById('file-label').textContent = this.files[0]?.name || 'Click to select a file'" required />
+      </label>
+      <button type="submit"
+        class="w-full bg-indigo-600 text-white py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition">
+        Upload & Parse
+      </button>
+    </form>
+  </div>
+
+  <!-- Documents List -->
+  <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <h2 class="text-lg font-semibold mb-4">Stored Documents</h2>
+    {% if documents %}
+    <ul class="divide-y divide-gray-100">
+      {% for doc in documents %}
+      <li class="py-3 flex items-center justify-between">
+        <a href="/view/{{ doc }}" class="text-indigo-600 hover:underline text-sm font-medium truncate">{{ doc }}</a>
+        <div class="flex gap-2 ml-4 shrink-0">
+          <a href="/chat/{{ doc }}"
+            class="text-xs bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-md font-medium hover:bg-emerald-100 transition">
+            Chat
+          </a>
+          <a href="/summarize/{{ doc }}"
+            class="text-xs bg-indigo-50 text-indigo-700 px-3 py-1.5 rounded-md font-medium hover:bg-indigo-100 transition">
+            Summarize
+          </a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-sm text-gray-500">No documents yet. Upload one to get started.</p>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}
